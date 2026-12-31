@@ -4,7 +4,6 @@
 
 use std::convert::From;
 use std::fmt;
-use std::ptr::copy_nonoverlapping;
 use std::sync::Arc;
 
 use byte_slice_cast::*;
@@ -489,8 +488,9 @@ impl Frame {
 impl FrameBufferCopy for Frame {
     fn copy_plane_to_buffer(&self, plane_index: usize, dst: &mut [u8], dst_linesize: usize) {
         if let MediaKind::Video(ref fmt) = self.kind {
-            let width = fmt.width;
-            let height = fmt.height;
+            let component = fmt.format.iter().flatten().nth(plane_index).unwrap();
+            let width = component.get_width(fmt.width);
+            let height = component.get_height(fmt.height);
             let src = self.buf.as_slice_inner(plane_index).unwrap();
             let src_linesize = self.buf.linesize(plane_index).unwrap();
 
@@ -570,11 +570,7 @@ fn copy_plane(
     let src_chunks = src.chunks(src_linesize);
 
     for (d, s) in dst_chunks.zip(src_chunks).take(height) {
-        // SAFETY:
-        // dst and src slices are initialized.
-        unsafe {
-            copy_nonoverlapping(s.as_ptr(), d.as_mut_ptr(), width);
-        }
+        d[..width].copy_from_slice(&s[..width]);
     }
 }
 
@@ -648,5 +644,36 @@ mod test {
             vec![vec![0].as_slice(); 2].into_iter(),
             vec![40; 2].into_iter(),
         );
+    }
+
+    fn yuv420_frame(width: usize, height: usize) -> Frame {
+        let info = VideoInfo::new(width, height, false, FrameType::I, Arc::new(*YUV420));
+        Frame::new_default_frame(info, None)
+    }
+
+    #[test]
+    fn test_copy_plane_to_buffer_chroma() {
+        let mut frame = yuv420_frame(64, 4);
+        frame.buf.as_mut_slice_inner(1).unwrap().fill(7);
+
+        let mut dst = vec![0; 32 * 2];
+        frame.copy_plane_to_buffer(1, &mut dst, 32);
+
+        assert_eq!(dst, vec![7; 32 * 2]);
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_copy_plane_to_buffer_too_small() {
+        let frame = yuv420_frame(8, 2);
+        frame.copy_plane_to_buffer(0, &mut [0; 4], 2);
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_copy_from_slice_too_small() {
+        let mut frame = yuv420_frame(8, 2);
+        let src = [0u8; 4];
+        frame.copy_from_slice([src.as_slice(); 3].into_iter(), [2; 3].into_iter());
     }
 }
