@@ -275,12 +275,10 @@ impl ChannelMap {
 
     /// Tries to find the position of a determined type of channel in the map.
     pub fn find_channel_id(&self, t: ChannelType) -> Option<u8> {
-        for i in 0..self.ids.len() {
-            if self.ids[i] as i32 == t as i32 {
-                return Some(i as u8);
-            }
-        }
-        None
+        self.ids
+            .iter()
+            .position(|&id| id as i32 == t as i32)
+            .map(|i| i as u8)
     }
 
     /// Creates a default channel map.
