@@ -205,7 +205,7 @@ macro_rules! endian_reader {
 
             #[inline]
             fn available(&self) -> usize {
-                (self.buffer.len() - self.index) * 8 + self.left
+                self.buffer.len().saturating_sub(self.index) * 8 + self.left
             }
 
             #[inline]
@@ -218,7 +218,7 @@ macro_rules! endian_reader {
                         n -= skip * 8;
                         self.index += skip;
                     }
-                    self.skip_rem(n);
+                    self.skip_rem(self.left);
                     self.refill64();
                 }
 
@@ -452,7 +452,12 @@ mod test {
             let mut reader = BitReadLE::new(b);
 
             reader.skip_bits(128 * 8 + 2);
+            assert_eq!(reader.available(), 0);
             reader.get_bits_64(6);
+
+            let mut reader = BitReadLE::new(b);
+            reader.skip_bits(128 * 8 + 200);
+            assert_eq!(reader.available(), 0);
         }
     }
     mod be {
@@ -573,7 +578,12 @@ mod test {
             let mut reader = BitReadBE::new(b);
 
             reader.skip_bits(128 * 8 + 2);
+            assert_eq!(reader.available(), 0);
             reader.get_bits_64(6);
+
+            let mut reader = BitReadBE::new(b);
+            reader.skip_bits(128 * 8 + 200);
+            assert_eq!(reader.available(), 0);
         }
     }
 }
